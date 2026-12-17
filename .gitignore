@@ -221,3 +221,34 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Node / React frontend
+node_modules/
+dist/
+build/
+.npm/
+npm-debug.log*
+yarn-error.log*
+
+# AWS build output
+.aws-sam/
+cdk.out/
+*.zip
+amplify/#current-cloud-backend
+amplify/.config/local-*
+
+# Secrets and local config
+.env.*
+!.env.example
+*.pem
+.aws/
+credentials
+
+# Audio test files
+*.ogg
+*.mp3
+*.wav
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
