@@ -60,14 +60,42 @@ Wrong information on a mountain road can be dangerous, so the app is careful abo
 - The demo covers a small set of roads around Dehradun, Mussoorie and Chakrata.
 
 ## Demo data
+. Test audio
 
-The voice notes used for testing and the demo were recorded by me and some friends, and some test audio was generated using Amazon Polly. No real driver data was collected.
+These test voice notes were generated with Amazon Polly (Hindi, voice: Kajal). They simulate driver reports. No real driver data was used.
+
+The audio files themselves are kept in S3, not in this repo. The table below lists what each file says and what the system should produce for it.
+
+| File | Sentence (Hindi) | Expected road | Expected result | Notes |
+|---|---|---|---|---|
+| test1 | चकराता रोड पर लोखंडी के आगे बहुत बर्फ है, छोटी गाड़ी नहीं जा रही, चेन लगानी पड़ेगी। | chakrata-lokhandi | caution | snow, chains needed, no small vehicles |
+| test2 | देहरादून से मसूरी वाला रोड एकदम साफ़ है, कोई दिक्कत नहीं, गाड़ियाँ आराम से जा रही हैं। | dehradun-mussoorie | open | |
+| test3 | धनौल्टी रोड बंद है, बर्फ की वजह से पुलिस ने गाड़ियाँ रोक दी हैं। | mussoorie-dhanaulti | closed | snow |
+| test4 | केम्प्टी फॉल के पास सड़क पर पाला जमा है, गाड़ी फिसल रही है, धीरे चलाना। | mussoorie-kempty | caution | ice |
+| test5 | ऊपर बर्फ गिर रही है, रोड बहुत खराब है। | none | bot asks which road | no road name on purpose |
+| test6 | भाई चकराता साइड मत जाना, फुल स्नो है, सिर्फ फोर बाय फोर गाड़ी जा रही है। | chakrata-lokhandi | caution | 4x4 only, mixed Hindi and English |
+| test7 | धनौल्टी रोड अभी खुल गया है, गाड़ियाँ जाने लगी हैं। | mussoorie-dhanaulti | open | conflicts with test3 |
+| test8 | नहीं भाई, धनौल्टी रोड अभी भी बंद है, आगे जाम लगा हुआ है। | mussoorie-dhanaulti | closed | conflicts with test7 |
+| test9 | चकराता रोड पर जेसीबी आ गई है, बर्फ हटाई जा रही है, एक घंटा लगेगा। | chakrata-lokhandi | caution | snow being cleared |
+| test10 | चकराता रोड अब खुल गया है, सब गाड़ियाँ जा रही हैं, बस धीरे चलाना। | chakrata-lokhandi | open | road reopened |
+| test11 | मसूरी रोड अभी कैसा है? | dehradun-mussoorie | query | question, not a report |
+| test12 | क्या आज चकराता जा सकते हैं? | chakrata-lokhandi | query | question, not a report |
+
+## Transcribe results so far
+
+| File | Transcript from Amazon Transcribe (hi-IN) | Notes |
+|---|---|---|
+| test1 | चकराता रोड पर लोखंडी के आगे बहुत बर्फ है, छोटी गाड़ी नहीं जा रही, चैन लगानी पड़ेगी। | "चेन" came out as "चैन" |
+| test5 | ऊपर बर्फ गिर रही है, रोड बहुत खराब है। | exact |
+| test6 | भाई चकराता साइड मत जाना, फुल स्नो है, सिर्फ फॉर बी फॉर गाड़ी जा रही है। | "4x4" came out as "फॉर बी फॉर" |
+
+These spelling differences are handled by keeping several variants of each keyword in `backend/process/roadlogic.py`.
+
 
 ## AI tools used
 
 - Claude (brainstorming and planning)
 
-I will update this list as I build.
 
 ## License
 
