@@ -29,12 +29,16 @@ import boto3
 
 s3 = boto3.client("s3")
 transcribe = boto3.client("transcribe")
+dynamodb = boto3.resource("dynamodb")
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 BUCKET = os.environ["AUDIO_BUCKET"]
 MAX_SECONDS = int(os.environ.get("MAX_AUDIO_SECONDS", "60"))
 MAX_BYTES = int(os.environ.get("MAX_AUDIO_BYTES", str(5 * 1024 * 1024)))
+MAP_URL = os.environ.get("MAP_URL", "https://roadpulse.amplify.app")
+ROADS_T = dynamodb.Table(os.environ.get("ROADS_TABLE", "RoadPulseRoads"))
+STALE_SECONDS = 180 * 60  # same 3-hour rule as the map
 
 TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 TG_FILE = f"https://api.telegram.org/file/bot{BOT_TOKEN}"
@@ -47,8 +51,49 @@ WELCOME = (
     "Namaste! This is RoadPulse.\n\n"
     "Send a short voice note (Hindi is fine) about a hill road, for example:\n"
     "\"Chakrata road pe Lokhandi ke aage barf hai, chain lagani padegi\"\n\n"
-    "Please mention the road name and what the condition is (open, snow, ice, closed)."
+    "Please mention the road name and what the condition is (open, snow, ice, closed).\n\n"
+    "Type /roads to see the status of all roads.\n"
+    f"Live map: {MAP_URL}"
 )
+
+STATUS_LABEL = {
+    "closed": ("🔴", "CLOSED"),
+    "conflicting": ("🟣", "CONFLICTING REPORTS"),
+    "caution": ("🟡", "CAUTION"),
+    "open": ("🟢", "OPEN"),
+    "unknown": ("⚪", "NO RECENT INFO"),
+}
+STATUS_ORDER = ["closed", "conflicting", "caution", "open", "unknown"]
+
+
+def roads_summary():
+    """Text list of every road's current status, for the /roads command."""
+    now = int(time.time())
+    items = ROADS_T.scan().get("Items", [])
+    rows = []
+    for item in items:
+        status = item.get("computedStatus", "unknown")
+        last = int(item.get("lastReportEpoch") or 0)
+        if item.get("statusSource") != "official" and (not last or now - last > STALE_SECONDS):
+            status = "unknown"
+        rows.append((status, item))
+    rows.sort(key=lambda r: STATUS_ORDER.index(r[0]) if r[0] in STATUS_ORDER else 99)
+
+    lines = ["Road status right now:", ""]
+    for status, item in rows:
+        icon, label = STATUS_LABEL.get(status, ("⚪", status.upper()))
+        line = f"{icon} {item.get('name', item.get('roadId'))}: {label}"
+        details = list(item.get("conditions") or []) + list(item.get("vehicles") or [])
+        if status not in ("unknown", "conflicting") and details:
+            line += f" ({', '.join(details)})"
+        if status != "unknown" and item.get("lastReportEpoch"):
+            mins = max(0, (now - int(item["lastReportEpoch"])) // 60)
+            line += " · just now" if mins < 1 else f" · {mins} min ago"
+        lines.append(line)
+    if not rows:
+        lines.append("No roads found.")
+    lines += ["", f"Live map: {MAP_URL}"]
+    return "\n".join(lines)
 
 
 # ---------- Telegram helpers ----------
@@ -142,8 +187,15 @@ def lambda_handler(event, context):
     if text is not None:
         if text.startswith("/start") or text.startswith("/help"):
             send(chat_id, WELCOME)
+        elif text.startswith("/roads") or text.strip().lower() in ("roads", "status"):
+            try:
+                send(chat_id, roads_summary())
+            except Exception as e:
+                print("roads_summary failed:", repr(e))
+                send(chat_id, f"Could not load road status right now. Live map: {MAP_URL}")
         else:
-            send(chat_id, "Got your message. For now please send a voice note about the road.")
+            send(chat_id, "Got your message. Please send a voice note about the road, "
+                          "or type /roads to see all roads.")
         return ok()
 
     # 4. Audio messages
