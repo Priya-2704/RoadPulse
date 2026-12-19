@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RoadPulse - Live hill road conditions</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <style>
+    :root {
+      --open: #1f9d55;
+      --caution: #e0a100;
+      --closed: #d62f2f;
+      --conflicting: #8e44ad;
+      --unknown: #8a8f98;
+      --ink: #1d2330;
+      --muted: #5c6475;
+      --line: #e3e6ec;
+      --bg: #f6f7f9;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+    .app { display: grid; grid-template-columns: 360px 1fr; height: 100vh; }
+    aside { background: #fff; border-right: 1px solid var(--line); overflow-y: auto; padding: 20px; }
+    #map { height: 100%; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .tagline { color: var(--muted); font-size: 14px; margin: 0 0 16px; line-height: 1.4; }
+    .updated { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+    .updated.error { color: var(--closed); }
+    .road { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; cursor: pointer; background: #fff; }
+    .road:hover { border-color: #c5cad3; }
+    .road-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .road-name { font-weight: 600; font-size: 15px; }
+    .badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+    .road-detail { font-size: 13px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+    .section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 20px 0 8px; }
+    .legend div { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; }
+    .swatch { width: 22px; height: 5px; border-radius: 3px; }
+    .swatch.dashed { background: repeating-linear-gradient(90deg, var(--unknown) 0 6px, transparent 6px 10px); }
+    .report-box { background: var(--bg); border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.5; }
+    .report-box a { color: #1565c0; font-weight: 600; }
+    .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 16px; }
+    .popup-title { font-weight: 700; margin-bottom: 4px; }
+    @media (max-width: 800px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; }
+      #map { height: 55vh; order: -1; }
+      aside { border-right: none; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>RoadPulse</h1>
+    <p class="tagline">Live winter road conditions in the hills around Dehradun, Mussoorie, Chakrata, Tehri and Yamunotri, reported by local drivers through voice notes.</p>
+    <div class="updated" id="updated">Loading road status...</div>
+
+    <div id="road-list"></div>
+
+    <div class="section-title">Legend</div>
+    <div class="legend">
+      <div><span class="swatch" style="background:var(--open)"></span>Open</div>
+      <div><span class="swatch" style="background:var(--caution)"></span>Caution (snow, ice, chains or 4x4 needed)</div>
+      <div><span class="swatch" style="background:var(--closed)"></span>Closed</div>
+      <div><span class="swatch" style="background:var(--conflicting)"></span>Conflicting reports</div>
+      <div><span class="swatch dashed"></span>No recent information</div>
+    </div>
+
+    <div class="section-title">Report a road</div>
+    <div class="report-box">
+      Send a short voice note in Hindi to the Telegram bot <a id="bot-link" href="#" target="_blank" rel="noopener">RoadPulse</a>.<br>
+      Example: "Chakrata road pe Lokhandi ke aage barf hai, chain lagani padegi".<br>
+      You can also ask: "Mussoorie road kaisa hai?"
+    </div>
+
+    <p class="note">
+      Only reports from the last 3 hours are used, newer reports count more, and each driver counts once.
+      A road with no recent reports is never shown as safe. Always follow official instructions from the police and district administration.
+      Road lines on the map are approximate.
+    </p>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // ------------------------------------------------------------------
+  // Settings: paste your own values here
+  // ------------------------------------------------------------------
+  const API_URL = "https://jnb3q30xw5.execute-api.ap-south-1.amazonaws.com/default/roadpulse-get-roads";
+  const BOT_LINK = "https://t.me/roadpulse_ind_bot";
+  const REFRESH_SECONDS = 30;
+
+  // Approximate road lines (latitude, longitude). Can be refined on geojson.io.
+  const ROAD_LINES = {
+    "dehradun-mussoorie": [[30.3243, 78.0418], [30.3600, 78.0700], [30.3900, 78.0950], [30.4150, 78.0880], [30.4350, 78.0800], [30.4559, 78.0664]],
+    "mussoorie-kempty":   [[30.4559, 78.0664], [30.4650, 78.0560], [30.4760, 78.0450], [30.4886, 78.0355]],
+    "mussoorie-dhanaulti":[[30.4580, 78.0800], [30.4520, 78.1200], [30.4440, 78.1600], [30.4380, 78.2000], [30.4260, 78.2430]],
+    "chakrata-lokhandi":  [[30.7020, 77.8680], [30.7180, 77.8740], [30.7330, 77.8830], [30.7480, 77.9000]],
+    "dhanaulti-chamba":   [[30.4260, 78.2430], [30.4150, 78.2850], [30.4127, 78.3395], [30.3800, 78.3700], [30.3460, 78.3940]],
+    "lokhandi-tyuni":     [[30.7480, 77.9000], [30.7850, 77.9150], [30.8400, 77.9050], [30.9000, 77.8800], [30.9480, 77.8630]],
+    "barkot-jankichatti": [[30.8090, 78.2050], [30.8400, 78.2600], [30.8800, 78.3300], [30.9220, 78.4050], [30.9560, 78.4270]],
+  };
+
+  const STATUS = {
+    open:        { label: "OPEN",          color: "var(--open)",        hex: "#1f9d55" },
+    caution:     { label: "CAUTION",       color: "var(--caution)",     hex: "#e0a100" },
+    closed:      { label: "CLOSED",        color: "var(--closed)",      hex: "#d62f2f" },
+    conflicting: { label: "CONFLICTING",   color: "var(--conflicting)", hex: "#8e44ad" },
+    unknown:     { label: "NO RECENT INFO",color: "var(--unknown)",     hex: "#8a8f98" },
+  };
+
+  // ------------------------------------------------------------------
+  // Map
+  // ------------------------------------------------------------------
+  const map = L.map("map", { zoomControl: true });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+
+  const allPoints = Object.values(ROAD_LINES).flat();
+  map.fitBounds(L.latLngBounds(allPoints), { padding: [30, 30] });
+
+  const layers = {};
+  for (const [roadId, points] of Object.entries(ROAD_LINES)) {
+    layers[roadId] = L.polyline(points, { weight: 7, opacity: 0.9, color: STATUS.unknown.hex, dashArray: "8 8" }).addTo(map);
+  }
+
+  document.getElementById("bot-link").href = BOT_LINK;
+
+  // ------------------------------------------------------------------
+  // Helpers
+  // ------------------------------------------------------------------
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function timeAgo(epoch) {
+    if (!epoch) return "";
+    const mins = Math.max(0, Math.floor((Date.now() / 1000 - epoch) / 60));
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min ago";
+    return Math.floor(mins / 60) + " h " + (mins % 60) + " min ago";
+  }
+
+  function detailText(road) {
+    if (road.source === "official") return "Official closure";
+    if (road.status === "unknown") return "No reports in the last 3 hours";
+    const parts = [];
+    if (road.status === "conflicting") parts.push("Drivers disagree right now, check before you travel");
+    const extra = [...(road.conditions || []), ...(road.vehicles || [])];
+    if (extra.length && road.status !== "conflicting") parts.push(extra.join(", "));
+    parts.push(road.reporters + " driver" + (road.reporters === 1 ? "" : "s") + ", last report " + timeAgo(road.lastReportEpoch));
+    return parts.join(" · ");
+  }
+
+  // ------------------------------------------------------------------
+  // Load and draw
+  // ------------------------------------------------------------------
+  function draw(roads) {
+    const list = document.getElementById("road-list");
+    list.innerHTML = "";
+    const order = ["closed", "conflicting", "caution", "open", "unknown"];
+    roads.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+
+    for (const road of roads) {
+      const s = STATUS[road.status] || STATUS.unknown;
+      const layer = layers[road.roadId];
+      if (layer) {
+        layer.setStyle({ color: s.hex, dashArray: road.status === "unknown" ? "8 8" : null });
+        layer.bindPopup(
+          '<div class="popup-title">' + escapeHtml(road.name) + '</div>' +
+          '<b style="color:' + s.hex + '">' + s.label + '</b><br>' + escapeHtml(detailText(road))
+        );
+      }
+
+      const card = document.createElement("div");
+      card.className = "road";
+      card.innerHTML =
+        '<div class="road-head"><span class="road-name">' + escapeHtml(road.name) + '</span>' +
+        '<span class="badge" style="background:' + s.color + '">' + s.label + '</span></div>' +
+        '<div class="road-detail">' + escapeHtml(detailText(road)) + '</div>';
+      card.addEventListener("click", () => {
+        if (!layer) return;
+        map.fitBounds(layer.getBounds(), { padding: [60, 60], maxZoom: 14 });
+        layer.openPopup();
+      });
+      list.appendChild(card);
+    }
+  }
+
+  async function load() {
+    const updated = document.getElementById("updated");
+    try {
+      const res = await fetch(API_URL, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      draw(data.roads || []);
+      updated.className = "updated";
+      updated.textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every " + REFRESH_SECONDS + " seconds";
+    } catch (err) {
+      console.error(err);
+      updated.className = "updated error";
+      updated.textContent = "Could not load road status. Retrying...";
+    }
+  }
+
+  load();
+  setInterval(load, REFRESH_SECONDS * 1000);
+</script>
+</body>
+</html>
