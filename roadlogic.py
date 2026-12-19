@@ -35,6 +35,27 @@ ROADS = {
         "aliases": ["केम्प्टी", "केम्पटी", "कैम्पटी", "कैम्प्टी", "केंपटी",
                     "kempty", "kempti"],
     },
+    # Roads added later. Some share a place name with a road above; the road
+    # with the most matching names wins, and ties go to the road listed first.
+    "dhanaulti-chamba": {
+        "name": "Dhanaulti - Kanatal - Chamba road",
+        "aliases": ["कानाताल", "कनाताल", "काणाताल", "चंबा", "चम्बा", "कद्दूखाल", "कद्दुखाल",
+                    "सुरकंडा", "सुरकण्डा", "धनौल्टी", "धनोल्टी",
+                    "kanatal", "chamba", "kaddukhal", "surkanda", "dhanaulti"],
+    },
+    "lokhandi-tyuni": {
+        "name": "Lokhandi - Koti Kanasar - Tyuni road",
+        "aliases": ["त्यूणी", "त्यूनी", "त्यूनि", "टियूनी", "त्युणी", "त्युनी", "कनासर", "कनासार",
+                    "लोखंडी", "लोखण्डी",
+                    "tyuni", "tiuni", "kanasar", "lokhandi"],
+    },
+    "barkot-jankichatti": {
+        "name": "Barkot - Janki Chatti road (Yamunotri)",
+        "aliases": ["बड़कोट", "बरकोट", "बडकोट", "जानकीचट्टी", "जानकी चट्टी", "जानकीचट्टि",
+                    "हनुमानचट्टी", "हनुमान चट्टी", "स्यानाचट्टी", "स्याना चट्टी", "यमुनोत्री",
+                    "barkot", "janki chatti", "jankichatti", "janakichatti", "hanuman chatti",
+                    "syanachatti", "yamunotri"],
+    },
 }
 
 # Words that mean the road is blocked
@@ -110,19 +131,36 @@ def fuzzy_word_match(text, alias, threshold=0.85):
 # 1. Extraction
 # ---------------------------------------------------------------------------
 
+def _place_hits(text, aliases):
+    """Count how many different place names of a road appear in the text.
+    Spelling variants of the same place count once (we count distinct positions)."""
+    positions = set()
+    for alias in _norm_list(aliases):
+        start = text.find(alias)
+        if alias and start != -1:
+            positions.add(start)
+    return len(positions)
+
+
 def find_road(text):
-    """Return the roadId mentioned first in the text, or None."""
-    best_id, best_pos = None, None
-    for road_id, road in ROADS.items():
-        pos = find_any(text, road["aliases"])
-        if pos == -1:
-            if any(fuzzy_word_match(text, a) for a in _norm_list(road["aliases"])):
-                pos = len(text)  # matched, but position unknown -> lowest priority
-            else:
-                continue
-        if best_pos is None or pos < best_pos:
-            best_id, best_pos = road_id, pos
-    return best_id
+    """
+    Return the road the driver is talking about, or None.
+      1. the road with the most matching place names wins
+         ("Lokhandi se Tyuni" -> Lokhandi-Tyuni, not Chakrata-Lokhandi)
+      2. if tied, the road mentioned earliest in the sentence
+      3. if still tied, the road listed first in ROADS
+      4. small spelling differences are caught by fuzzy matching, lowest priority
+    """
+    candidates = []
+    for order, (road_id, road) in enumerate(ROADS.items()):
+        hits = _place_hits(text, road["aliases"])
+        if hits:
+            candidates.append((-hits, find_any(text, road["aliases"]), order, road_id))
+        elif any(fuzzy_word_match(text, a) for a in _norm_list(road["aliases"])):
+            candidates.append((0, len(text), order, road_id))
+    if not candidates:
+        return None
+    return min(candidates)[3]
 
 
 def extract(raw_text):
