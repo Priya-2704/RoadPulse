@@ -1,5 +1,5 @@
 """
-RoadPulse - process Lambda
+RoadPulse - process lambda
 
 Triggered by EventBridge when an Amazon Transcribe job finishes
 (rule: source aws.transcribe, job name starting with "rp_").
