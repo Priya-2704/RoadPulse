@@ -34,6 +34,22 @@ CASES = [
     # extra: typed message in Roman letters, and a small spelling variation
     ("typed", "Dhanaulti road band hai", "report", "mussoorie-dhanaulti", "closed"),
     ("spelling", "धनोल्टी रोड खुल गया", "report", "mussoorie-dhanaulti", "open"),
+    # new roads
+    ("kanatal", "कानाताल के पास बहुत बर्फ है, गाड़ी फिसल रही है।",
+     "report", "dhanaulti-chamba", "caution"),
+    ("chamba", "धनौल्टी से चंबा वाला रोड बंद है।",
+     "report", "dhanaulti-chamba", "closed"),
+    ("tyuni", "लोखंडी से त्यूणी तक रोड बंद है, बर्फ बहुत है।",
+     "report", "lokhandi-tyuni", "closed"),
+    ("kanasar", "कोटी कनासर के पास बर्फ है, चेन लगानी पड़ेगी।",
+     "report", "lokhandi-tyuni", "caution"),
+    ("barkot", "बड़कोट से जानकीचट्टी रोड खुल गया है।",
+     "report", "barkot-jankichatti", "open"),
+    ("yamunotri", "यमुनोत्री वाला रोड कैसा है?",
+     "query", "barkot-jankichatti", None),
+    # old roads must still win where they should
+    ("lokhandi-only", "लोखंडी के आगे बर्फ है।", "report", "chakrata-lokhandi", "caution"),
+    ("dhanaulti-only", "धनौल्टी रोड बंद है।", "report", "mussoorie-dhanaulti", "closed"),
 ]
 
 
