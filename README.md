@@ -6,7 +6,7 @@ Built for the WeMakeDevs x AWS Winter Hacks (Dec 17-20, 2026).
 
 - Live map: https://roadpulse.amplify.app
 - Telegram bot: https://t.me/roadpulse_ind_bot
-
+- Demo Video Link: https://youtu.be/Ch5dCsL3Bws?si=v7wGcuQlx3XyhJn-
 ## Problem
 
 Every winter, snowfall and ice close or block hill roads in Uttarakhand, including routes around Chakrata, Mussoorie, Dhanaulti, Kanatal, Tyuni and Yamunotri. Taxi drivers, tourists and local people often do not know whether a road is open until they are already on it.
